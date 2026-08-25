@@ -200,11 +200,10 @@ success_criteria:
     # mentions a script path (e.g. `rg ... audit-plan.mjs`). The lookahead exempts a skill's own
     # read-only auditors, which the skill docs mandate as gates.
     #
-    # The exemption is `uipath-<skill>/scripts/`, not `uipath-maestro-case/scripts/`: a case build
-    # hands design off to the planner lane in the SAME conversation, and that lane mandates
-    # `node <planner>/scripts/audit-sdd.mjs` as its template-conformance gate. Scoping the exemption
-    # to one skill penalised the agent for running a gate another skill requires — true of the
-    # previous `audit_sdd.py` too, so this is a pre-existing hole, not fallout from the Node port.
+    # The exemption is `uipath-<skill>/scripts/`, not one hard-coded skill: a single conversation
+    # can legitimately run more than one skill's read-only auditor, and each skill's docs mandate
+    # its own as a gate. Scoping the exemption to one skill penalised the agent for running a gate
+    # another skill requires. Pre-existing hole, not fallout from the Node port.
     command_pattern: '([<>]{1,2}\s*\S*(caseplan\.json|tasks\.md|bindings_v2\.json|entry-points\.json)|tee\b[^\n]*(caseplan\.json|tasks\.md)|\b(node|nodejs|python[0-9]?|bash|sh)\s+(?!\S*uipath-[a-z-]+/scripts/)\S+\.(js|mjs|cjs|py|sh)\b)'
     weight: 2.0
     pass_threshold: 1.0

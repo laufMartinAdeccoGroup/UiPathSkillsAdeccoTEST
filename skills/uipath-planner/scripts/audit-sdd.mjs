@@ -10,10 +10,8 @@
  * verifies the finalized document preserves the draft's ordered stage/task
  * inventory and every draft `=js:` expression.
  *
- * Node port of audit_sdd.py — same CLI surface, same finding text, same exit
- * codes. Node is the runtime the skill can rely on: `uip` is an npm-installed
- * Node CLI, so if `uip` runs, this runs. `python3` carries no such guarantee
- * (on Windows it is frequently a Store alias stub).
+ * Node is the runtime the skill can rely on: `uip` is an npm-installed Node
+ * CLI, so if `uip` runs, this runs.
  */
 
 import { readFileSync, statSync } from "node:fs";
@@ -285,7 +283,7 @@ function lineageFindings(text) {
     dflt.set(name, d.trim());
   }
   if (category.size === 0) return findings; // template checks already flag a missing table
-  // FIX (diverges from audit_sdd.py): the Python anchors on `=vars\.`, which only
+  // Anchor on `\bvars\.`, not `=vars\.`. The `=`-anchored form only
   // sees direct bindings like `=vars.claimReference`. Every routing gate in a case
   // SDD is written `=js:(vars.X ...)` — `vars.` preceded by `(`, not `=` — so the
   // anchored form is blind to exactly the references most likely to be undeclared.
@@ -520,15 +518,15 @@ function declaredSlaTitles(text) {
 const QUOTED_ARG = /["“‘']([^"”’']+)["”’']/g;
 const quotedArgs = (s) => allMatches(QUOTED_ARG, s).map((m) => m[1]);
 
-// ───────────────────────────── SLA Response Map (not in audit_sdd.py)
+// ───────────────────────────────────────── SLA Response Map
 //
 // case-sdd-template.md § SLA Response Map calls this table "THE single authored
 // source of SLA responses" and tells the author:
 //
 //     Two-way closure against the SDD's `sla-status-change` rows is enforced by
-//     audit_sdd.py — it is not re-checked by hand.
+//     audit-sdd.mjs — it is not re-checked by hand.
 //
-// audit_sdd.py contains no occurrence of "Response Map" and does not list the
+// Nothing enforced that promise before this check existed: no occurrence of "Response Map", nor the
 // heading in REQUIRED_HEADINGS, so that promise is false today — and because it
 // tells the author to skip the manual check, it actively suppresses the review
 // that would catch the gap. A coder-eval run shipped a four-column table with

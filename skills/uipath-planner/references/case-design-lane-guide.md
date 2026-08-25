@@ -277,7 +277,7 @@ If the user explicitly asks to finalize the existing draft, choose `Use the draf
     node "<this skill's folder>/scripts/audit-sdd.mjs" <final SDD path> --draft <draft path>
     ```
 
-    The `ready` flip is forbidden until this prints `AUDIT OK`; repair each finding with Edit and re-run, max 3 rounds, then stop and present what remains. All three of `python3` / `python` / `py` unavailable → verify by hand against the template's § Validation footer, every item. Quote the final `AUDIT OK` line as evidence, then stop.
+    The `ready` flip is forbidden until this prints `AUDIT OK`; repair each finding with Edit and re-run, max 3 rounds, then stop and present what remains. Quote the final `AUDIT OK` line as evidence, then stop.
 
 ## What to say while working
 

@@ -13,8 +13,8 @@
  * `--sdd` additionally checks every `sla-status-change(...)` reference in the
  * SDD for the 2-arg (breach) / 3-arg (at-risk) quoted shape.
  *
- * Node port of audit_plan.py — same CLI surface, same finding text, same exit
- * codes. Node is the runtime the skill can rely on: `uip` is an npm-installed
+ * Node is the runtime the skill can rely on: `uip` is an npm-installed Node
+ * CLI, so if `uip` runs, this runs. Node is the runtime the skill can rely on: `uip` is an npm-installed
  * Node CLI, so if `uip` runs, this runs. `python3` carries no such guarantee
  * (on Windows it is frequently a Store alias stub).
  */
