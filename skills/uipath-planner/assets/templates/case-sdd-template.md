@@ -141,7 +141,13 @@ SLA at all. One row per (Scope, SLA, Status), at-risk and breached separately. S
 -> both statuses notify-only with Target and Interrupting `—`; never invent a stage, task, or routing
 change to carry a notification. Legal Response values and the Interrupting value each implies:
 case-design-layers-guide.md § Choosing the response. Two-way closure against the SDD's
-`sla-status-change` rows is enforced by audit_sdd.py — it is not re-checked by hand. -->
+`sla-status-change` rows is enforced by audit-sdd.mjs — it is not re-checked by hand. It checks this
+section exists whenever any SLA does, that the seven columns above are present, that every Response cell
+holds one of the five legal tokens (prose belongs in Rationale), that notify-only rows carry `—` for both
+Target and Interrupting while other responses name a Target, that closure holds both ways against the
+SDD's `sla-status-change` rows, and that each matched row is scoped to what its call targets — `root` →
+`case`, a stage target → `stage: <StageName>` with the bare name and no id suffix — with its Interrupting
+value surviving into the conditions table. -->
 
 ### Variable SLA Rules
 
@@ -605,9 +611,9 @@ there. Pass --draft so the gate also checks inventory parity, verbatim `=js:` pr
 executable threshold encoding. What the DRAFT specifically needs repaired on the way through is the
 lane guide's § Resumption; the shape is here.
 
-Gate: run  <py> "<skill folder>/scripts/audit_sdd.py" <sdd path> [--draft <draft path>]  on the
-on-disk file BEFORE the Status: ready flip — in every mode. `<py>` = the first of `python3`, `python`,
-`py` that runs (Windows usually has no `python3` alias); only if all three are absent verify manually. RUN it, never open the script source —
+Gate: run  node "<skill folder>/scripts/audit-sdd.mjs" <sdd path> [--draft <draft path>]  on the
+on-disk file BEFORE the Status: ready flip — in every mode. `node` is always present: `uip` is an
+npm-installed Node CLI, so if `uip` runs, this runs. RUN it, never open the script source —
 its findings are the interface. Minting charset is ADVISORY — it never gates, and a name the user, the
 source, or a draft supplied is kept verbatim (pass --draft so the validator knows). ':' gates always. Repair findings with Edit, re-run to AUDIT OK
 (max 3 rounds, then stop and present findings). Never ship a summary SDD (top-level headings like
