@@ -101,6 +101,9 @@ function pyRepr(s) {
     : `'${inner.replace(/'/g, "\\'")}'`;
 }
 
+/** Python `repr()` of a list of strings: `['a', 'b']`. */
+const pyListRepr = (arr) => `[${[...arr].map(pyRepr).join(", ")}]`;
+
 /** Python `sorted()` on strings — codepoint order. */
 const pySorted = (it) => [...it].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
@@ -532,11 +535,98 @@ const quotedArgs = (s) => allMatches(QUOTED_ARG, s).map((m) => m[1]);
 // that would catch the gap. A coder-eval run shipped a four-column table with
 // prose Responses ("Email the Triage Team") and scored AUDIT OK.
 //
-// Checked here: the section exists whenever any SLA does, the seven canonical
-// columns are present, and Response holds one of the five legal tokens.
+// Checked here, mirroring tests/tasks/uipath-planner/_shared/sla_response_map_check.py
+// so the gate flags what the eval grades:
+//   1. the section exists whenever any SLA does, with all seven columns;
+//   2. every Response comes from the closed set;
+//   3. notify-only rows carry no Target and no Interrupting decision;
+//   4. non-notify rows name a Target; start-task carries `—`, enter-stage/exit-* an
+//      explicit Yes/No;
+//   5. two-way closure — every graph-entry row has an `sla-status-change` entry and
+//      every entry has a row;
+//   6. scope <-> target — the matched row is scoped to what the call targets, and its
+//      Interrupting value survives into the conditions table rather than defaulting.
 
 const RESPONSE_MAP_COLUMNS = ["scope", "sla", "status", "response", "target", "interrupting", "rationale"];
 const LEGAL_RESPONSES = new Set(["notify-only", "start-task", "enter-stage", "exit-stage", "exit-case"]);
+const GRAPH_ENTRY_RESPONSES = new Set(["start-task", "enter-stage"]);
+const DASHES = new Set(["", "-", "—", "–", "n/a", "na"]);
+
+const isDash = (cell) => DASHES.has(stripChars(String(cell ?? "").trim(), "`*").toLowerCase());
+const unquote = (s) => stripChars(String(s ?? "").trim(), "\"'").trim();
+const splitRow = (line) =>
+  stripChars(line.trim(), "|").split("|").map((c) => stripChars(c.trim(), "`*"));
+const isSeparator = (line) => /^\|[\s|:-]+\|$/.test(line.trim());
+
+/** Header-keyed row objects for the SLA Response Map table. */
+function parseMapRows(body) {
+  const findings = [];
+  let header = null;
+  const rows = [];
+  for (const line of splitLines(body)) {
+    const t = line.trim();
+    if (/^#{2,5}\s+\S/.test(t)) break;
+    if (!t.startsWith("|") || isSeparator(t)) continue;
+    const cells = splitRow(t);
+    if (header === null) {
+      header = cells.map((c) => c.toLowerCase());
+      const missing = RESPONSE_MAP_COLUMNS.filter((c) => !header.includes(c));
+      if (missing.length) {
+        findings.push(
+          `SLA Response Map is missing column(s) ${pyRepr(missing.join(", "))} — expected ` +
+            RESPONSE_MAP_COLUMNS.join(" | "),
+        );
+      }
+      continue;
+    }
+    if (cells.length !== header.length) continue;
+    const row = Object.fromEntries(header.map((h, i) => [h, cells[i]]));
+    if ((row.response ?? "").includes("{")) continue; // the template's own placeholder row
+    rows.push(row);
+  }
+  if (header === null) findings.push("SLA Response Map section has no table");
+  else if (!rows.length) findings.push("SLA Response Map table has no data rows");
+  return { rows, findings };
+}
+
+/**
+ * Each `sla-status-change(...)` call in a conditions table -> that row's Interrupting
+ * cell, keyed by the raw arg string. A task-entry table has no Interrupting column at
+ * all, which yields "" — correct for a start-task response, a defect for enter-stage.
+ */
+function entryConditionInterrupting(text) {
+  const found = new Map();
+  for (const line of splitLines(text)) {
+    if (!line.trim().startsWith("|")) continue;
+    const call = /sla-status-change\s*\(([^)]*)\)/i.exec(line);
+    if (!call) continue;
+    let interrupting = "";
+    for (const cell of splitRow(line).reverse()) {
+      const token = cell.trim().toLowerCase();
+      if (token === "yes" || token === "no") { interrupting = token; break; }
+    }
+    found.set(call[1].trim(), interrupting);
+  }
+  return found;
+}
+
+/**
+ * Does a map row's Scope cell name the same thing the call targets?
+ *
+ * `root` -> Scope `case`; a stage target -> Scope `stage: <name>`. Deliberately exact
+ * on the stage name: case-sdd-template.md § SLA Response Map specifies the bare form
+ * (`case | stage: <StageName> | task: <TaskName>`), so an id suffix — `stage: Assess
+ * (`assess`)` — is a real defect, not a formatting variant. A case-level and a
+ * stage-level SLA may legally share a title, so matching on title alone would let a
+ * row for the wrong target satisfy closure.
+ */
+function scopeMatchesTarget(scope, target) {
+  const s = String(scope ?? "").trim().toLowerCase();
+  const t = unquote(target).toLowerCase();
+  if (t === "root") return s === "case";
+  const m = /^stage\s*:\s*(.+)$/.exec(s);
+  return Boolean(m) && m[1].trim() === t;
+}
 
 function responseMapFindings(text) {
   const findings = [];
@@ -557,41 +647,120 @@ function responseMapFindings(text) {
   }
 
   const body = sectionBody(text, heading, /^#{1,5} /m) ?? "";
-  const lines = splitLines(body);
-  const headerLine = lines.find((l) => {
-    const t = l.trim();
-    return t.startsWith("|") && /\bResponse\b/i.test(t);
-  });
-  if (!headerLine) {
-    findings.push(
-      "SLA Response Map has no header row — expected " +
-        "`| Scope | SLA | Status | Response | Target | Interrupting | Rationale |`",
-    );
-    return findings;
-  }
+  const { rows, findings: parseFindings } = parseMapRows(body);
+  findings.push(...parseFindings);
+  if (!rows.length) return findings;
 
-  const cols = stripChars(headerLine.trim(), "|").split("|").map((c) => c.trim().toLowerCase());
-  const missing = RESPONSE_MAP_COLUMNS.filter((c) => !cols.includes(c));
-  if (missing.length) {
-    findings.push(
-      `SLA Response Map is missing column(s) ${pyRepr(missing.join(", "))} — expected ` +
-        "scope | sla | status | response | target | interrupting | rationale",
-    );
-  }
-
-  const responseIdx = cols.indexOf("response");
-  if (responseIdx === -1) return findings; // column-set finding already covers it
-  for (const [, cells] of tableRows(body)) {
-    if (cells.length <= responseIdx) continue;
-    const value = stripChars(cells[responseIdx].trim(), "`").trim();
-    if (value === "" || value === "—" || value === "-") continue;
-    if (!LEGAL_RESPONSES.has(value.toLowerCase())) {
+  // ── per-row shape
+  for (const row of rows) {
+    const response = (row.response ?? "").toLowerCase();
+    const label = `${row.scope ?? "?"} / ${row.sla ?? "?"} / ${row.status ?? "?"}`;
+    if (!LEGAL_RESPONSES.has(response)) {
       findings.push(
-        `SLA Response Map Response ${pyRepr(value)} is not a legal response — one of ` +
+        `SLA Response Map row [${label}] has Response ${pyRepr(row.response ?? "")} — one of ` +
           `${pySorted(LEGAL_RESPONSES).join(", ")} (prose belongs in Rationale)`,
+      );
+      continue;
+    }
+    if (response === "notify-only") {
+      if (!isDash(row.target)) {
+        findings.push(
+          `SLA Response Map row [${label}] is notify-only but names Target ` +
+            `${pyRepr(row.target ?? "")}; a notification mints no stage or task`,
+        );
+      }
+      if (!isDash(row.interrupting)) {
+        findings.push(
+          `SLA Response Map row [${label}] is notify-only but sets Interrupting ` +
+            `${pyRepr(row.interrupting ?? "")}; there is no active work to interrupt`,
+        );
+      }
+      continue;
+    }
+    if (isDash(row.target)) {
+      findings.push(`SLA Response Map row [${label}] is ${response} but names no Target`);
+    }
+    const interrupting = (row.interrupting ?? "").trim().toLowerCase();
+    if (response === "start-task") {
+      // A start-task response is a TASK-entry rule, and a task entry interrupts nothing,
+      // so `—` is the only legal value. `No` implies the stage-re-entry shape, which
+      // re-runs every task in the breached stage whose shouldRunOnlyOnce is false.
+      if (!isDash(row.interrupting)) {
+        findings.push(
+          `SLA Response Map row [${label}] is start-task with Interrupting ` +
+            `${pyRepr(row.interrupting ?? "")} — a start-task response is the follow-up task's ` +
+            "own task-entry rule, which has no interrupting cell; use `—`. (`No` would imply " +
+            "stage re-entry, which re-runs the breached stage's other tasks.)",
+        );
+      }
+    } else if (interrupting !== "yes" && interrupting !== "no") {
+      findings.push(
+        `SLA Response Map row [${label}] is ${response} but Interrupting is ` +
+          `${pyRepr(row.interrupting ?? "")}; it must be an explicit Yes or No`,
       );
     }
   }
+
+  // ── two-way closure
+  const entries = entryConditionInterrupting(text);
+  const graphRows = rows.filter((r) => GRAPH_ENTRY_RESPONSES.has((r.response ?? "").toLowerCase()));
+  if (graphRows.length && !entries.size) {
+    findings.push(
+      `${graphRows.length} SLA Response Map row(s) declare a stage response but no ` +
+        "`sla-status-change(...)` entry condition exists anywhere in the SDD",
+    );
+  }
+  if (entries.size && !graphRows.length) {
+    findings.push(
+      `the SDD has ${entries.size} \`sla-status-change(...)\` entry row(s) with no matching ` +
+        "SLA Response Map row",
+    );
+  }
+
+  // ── scope <-> target, then Interrupting survival into the conditions table
+  for (const [args, entryInterrupting] of entries) {
+    const parts = args.split(",").map(unquote);
+    const target = parts[0] ?? "";
+    const slaTitle = parts.length >= 2 ? parts[1] : "";
+    const titled = graphRows.filter((r) => (r.sla ?? "").trim() === slaTitle);
+    if (!titled.length) {
+      findings.push(
+        `\`sla-status-change(${args})\` references SLA ${pyRepr(slaTitle)}, which has no ` +
+          "SLA Response Map row",
+      );
+      continue;
+    }
+    const candidates = titled.filter((r) => scopeMatchesTarget(r.scope, target));
+    if (!candidates.length) {
+      const scopes = pySorted(new Set(titled.map((r) => r.scope ?? "?")));
+      findings.push(
+        `\`sla-status-change(${args})\` targets ${pyRepr(target)} but every SLA Response Map ` +
+          `row titled ${pyRepr(slaTitle)} is scoped ${pyListRepr(scopes)} — the map row must be ` +
+          "scoped to the call's target (root → `case`; a stage target → `stage: <name>`, the bare " +
+          "stage name with no id suffix)",
+      );
+      continue;
+    }
+    if (!entryInterrupting) {
+      // No Interrupting column at all is correct for a task-entry table (start-task).
+      // Only a row that SHOULD carry one — a stage entry, i.e. enter-stage — is a defect.
+      if (candidates.some((r) => (r.response ?? "").toLowerCase() === "enter-stage")) {
+        findings.push(
+          `the Stage Entry Conditions row for \`sla-status-change(${args})\` has no Yes/No ` +
+            "Interrupting cell",
+        );
+      }
+      continue;
+    }
+    const declared = new Set(candidates.map((r) => (r.interrupting ?? "").trim().toLowerCase()));
+    if (!declared.has(entryInterrupting)) {
+      findings.push(
+        `Interrupting mismatch for \`sla-status-change(${args})\`: the entry row says ` +
+          `${pyRepr(entryInterrupting)} but the SLA Response Map says ${pyListRepr(pySorted(declared))}`,
+      );
+    }
+  }
+
   return findings;
 }
 

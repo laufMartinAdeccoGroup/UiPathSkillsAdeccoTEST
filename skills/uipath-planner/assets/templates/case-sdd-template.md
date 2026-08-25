@@ -142,8 +142,12 @@ SLA at all. One row per (Scope, SLA, Status), at-risk and breached separately. S
 change to carry a notification. Legal Response values and the Interrupting value each implies:
 case-design-layers-guide.md § Choosing the response. Two-way closure against the SDD's
 `sla-status-change` rows is enforced by audit-sdd.mjs — it is not re-checked by hand. It checks this
-section exists whenever any SLA does, that the seven columns above are present, and that every Response
-cell holds one of the five legal tokens (prose belongs in Rationale). -->
+section exists whenever any SLA does, that the seven columns above are present, that every Response cell
+holds one of the five legal tokens (prose belongs in Rationale), that notify-only rows carry `—` for both
+Target and Interrupting while other responses name a Target, that closure holds both ways against the
+SDD's `sla-status-change` rows, and that each matched row is scoped to what its call targets — `root` →
+`case`, a stage target → `stage: <StageName>` with the bare name and no id suffix — with its Interrupting
+value surviving into the conditions table. -->
 
 ### Variable SLA Rules
 
