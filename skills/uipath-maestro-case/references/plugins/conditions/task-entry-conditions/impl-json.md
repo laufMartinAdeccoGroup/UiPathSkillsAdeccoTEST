@@ -102,12 +102,14 @@ Phase 2 stub (exact):
 
 Phase 3 Step 10.5 — replace only `uipath` with the `case spec --type trigger --input-details` caseShape ([common § Procedure (Phase 3)](../../../connector-trigger-impl.md#procedure-phase-3)):
 
+After writing the block, repair its spliced keys — including each output's `body.properties` — per [common § Normalize key casing](../../../connector-trigger-impl.md#normalize-key-casing-pascalcase--camelcase).
+
 ```json
 "uipath": {
   "serviceType": "Intsvc.WaitForEvent",
   "context": "<caseShape.context — placeholders substituted>",
   "inputs":  "<caseShape.inputs  — var/id/elementId minted>",
-  "outputs": "<caseShape.outputs — var/id/elementId minted, dedup applied>",
+  "outputs": "<caseShape.outputs — body.properties repaired, var/id/elementId minted, dedup applied>",
   "bindings": []
 }
 ```

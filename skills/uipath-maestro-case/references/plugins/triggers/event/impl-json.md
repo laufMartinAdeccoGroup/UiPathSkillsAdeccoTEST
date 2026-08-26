@@ -94,7 +94,10 @@ Write the un-minted `caseShape` into the shared sidecar artifact for the variabl
   "T02": {
     "context": "<caseShape.context — post-substitution from Step 5>",
     "inputs":  "<caseShape.inputs — un-minted, with body schema intact>",
-    "outputs": "<caseShape.outputs — un-minted, with body schema intact>"
+    "outputs": "<caseShape.outputs — un-minted, with body schema intact>",
+    // key-repair authorities — verbatim from the spec response, OUTSIDE CaseShape
+    "responseFields": "<.Data.Outputs.ResponseFields — verbatim>",
+    "inputFields":    "<.Data.Inputs — verbatim (EventParameters / BodyFields / QueryParameters / PathParameters)>"
   },
   "T03": { ... }
 }
@@ -104,6 +107,7 @@ Write the un-minted `caseShape` into the shared sidecar artifact for the variabl
 
 - Do NOT mint `var` / `id` / `elementId` on the `outputs[]` entries written to the sidecar — the variables plugin mints them at Step 6.2 according to whether the SDD references each output. The plain field name from the schema is preserved (e.g., `name: "subject"`).
 - Do NOT strip `body` from the outputs — the variables plugin needs the full JSON Schema when emitting the root companion (especially for `jsonSchema`-typed outputs).
+- **Restore the contract field names before writing, and carry `responseFields` / `inputFields`.** Structural keys stay PascalCase-verbatim here, but the `outputs[].body` property names must already be the connector's own, per [common § Normalize key casing](../../../connector-trigger-impl.md#normalize-key-casing-pascalcase--camelcase) — this sidecar is what every downstream consumer reads, and none of them re-derives those names. Do it here, where the whole spec response is still in hand. Carry the two authorities too: they live outside `CaseShape`, so a `caseShape`-only sidecar leaves no way to verify the names on Phase 3 re-entry.
 
 **Sidecar lifecycle:**
 
@@ -167,7 +171,7 @@ All issues appended per [logging/impl-json.md](../../logging/impl-json.md).
 
 1. `data.inputs.serviceType` is `"Intsvc.EventTrigger"` (not `WaitForEvent` or `CuratedTrigger`).
 2. **Fully configured** (all under `data.inputs`): `context[]`, `inputs[]` (CONFIG inputs only — no `elementId`), `outputs[]` (empty array — populated later by variables plugin Step 6.2), and `bindings[] = []` all present per §7b. `data.typeVersion` is `"1.0.0"`; `data.display.label` set.
-3. **`tasks/trigger-spec-cache.json` exists** with this trigger's T-number as a top-level key, containing un-minted `context`, `inputs`, `outputs` from `caseShape`.
+3. **`tasks/trigger-spec-cache.json` exists** with this trigger's T-number as a top-level key, containing un-minted `context`, `inputs`, `outputs` from `caseShape`, plus the `responseFields` / `inputFields` key-repair authorities from outside `caseShape`.
 4. **`id-map.json`** contains `"T<N>": { "kind": "trigger", "id": "<triggerId>" }` for this trigger.
 5. **Placeholder:** all four `data.inputs` fields beyond `serviceType` **absent** (not empty arrays); no root bindings entries from this trigger; no `trigger-spec-cache.json` entry from this trigger; `[SKIPPED]` log entry present.
 6. `data.inputs.context[name="metadata"].body.activityPropertyConfiguration.configuration` is a `=jsonString:…` string (CLI-produced; do not modify).
